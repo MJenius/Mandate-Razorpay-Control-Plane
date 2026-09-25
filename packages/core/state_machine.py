@@ -65,16 +65,19 @@ class FinancialOperationStateMachine:
             OperationStatus.EXECUTING,
             OperationStatus.SUCCEEDED,  # Direct convergence via out-of-order webhook
             OperationStatus.FAILED,     # Immediate reservation release on gateway failure
+            OperationStatus.EXPIRED,    # Stale reservation swept by reconciliation worker
             OperationStatus.CANCELLED,
         },
         OperationStatus.EXECUTING: {
             OperationStatus.SUCCEEDED,
             OperationStatus.FAILED,
+            OperationStatus.EXPIRED,    # Gateway confirmation timeout expired
             OperationStatus.CANCELLED,
         },
         # Terminal states have no valid outgoing transitions (re-affirmation is permitted idempotently)
         OperationStatus.SUCCEEDED: set(),
         OperationStatus.FAILED: set(),
+        OperationStatus.EXPIRED: set(),
         OperationStatus.CANCELLED: set(),
         OperationStatus.POLICY_REJECTED: set(),
     }

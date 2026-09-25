@@ -3,7 +3,7 @@
 > **Financial authorization and control plane for AI agents operating through Razorpay APIs & MCP.**
 
 [![CI/CD](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![Tests](https://img.shields.io/badge/tests-61%20passed%20%7C%201%20skipped-success.svg)]()
+[![Tests](https://img.shields.io/badge/tests-69%20passed%20%7C%201%20skipped-success.svg)]()
 [![Evidence Suite](https://img.shields.io/badge/evidence%20claims-8%2F8%20verified-brightgreen.svg)]()
 [![Adversarial Evaluation](https://img.shields.io/badge/1%2C144%20hostile%20scenarios-100%25%20blocked-blue.svg)]()
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)]()
@@ -212,13 +212,22 @@ The key invariant is:
 > **Blocked authorization attempts produce zero Razorpay API calls.**
 
 These are simulated authorization scenarios, not production traffic.
+### 4.3 Evidence Categorization: Live Test-Mode vs. Local Simulation/Mock
 
-Run the evaluation:
+Mandate explicitly separates live gateway interactions from local deterministic test fixtures:
 
-```bash
-python -m packages.eval.large_scale_benchmark
-python -m pytest tests/test_evidence_claims.py -v
-```
+| Verification Tier | Execution Target | Evidence Source | Test / Script Anchor | Gateway Effects |
+| :--- | :--- | :--- | :--- | :--- |
+| **Live Razorpay Test-Mode** | Razorpay Sandbox (`api.razorpay.com/v1`) | Real HTTP REST calls with test keys (`rzp_test_...`) | `tests/test_razorpay_testmode_live.py`<br>`services/demo_live_razorpay.py` | Real sandbox orders & payment links generated and queried on Razorpay servers |
+| **Local Mock Integration** | In-Memory SQLite / ASGI Transport | Simulated order responses (`order_mock_...`), synthetic HMAC webhooks | `tests/test_e2e_lifecycle.py`<br>`tests/test_financial_flow.py` | 0 external network requests; hermetic CI & local test runner path |
+| **Stateful Property Testing** | Hypothesis Model Checker | 100 generated state sequences exploring CAS concurrency & replay | `tests/test_properties_hypothesis.py` | 0 external network requests; validates invariants algebraically |
+| **PostgreSQL CAS Stress** | Local PostgreSQL 16 Docker | 12 trials across 100 / 200 / 500 concurrency levels | `scripts/benchmark_concurrency.py` | Real database conditional locking; no gateway mutations |
+
+#### Live Test-Mode Execution Record
+The live test-mode suite was verified on **September 25, 2026** against live Razorpay sandbox credentials:
+- **Order Creation & Verification (`POST /orders` -> `GET /orders/{order_id}`):** PASSED (`order_RLu4XgHkW0y5kS`)
+- **Payment Link Generation (`POST /payment_links`):** PASSED (`plink_RLu4XikxRz2bO4`, hosted on `https://rzp.io/i/...`)
+- **Execution Mode:** Hermetic fallback configured via `pytest.mark.skipif`. If `RAZORPAY_KEY_ID` is absent or a dummy key, the suite skips cleanly without failing local developer runs or CI pipelines.
 
 ---
 

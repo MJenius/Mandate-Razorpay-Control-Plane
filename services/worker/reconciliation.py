@@ -4,11 +4,12 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from packages.core.enums import OperationStatus
-from packages.core.models import FinancialOperation, ReconciliationReport, Transaction
+from packages.core.enums import AuditAction, OperationStatus, TransactionStatus
+from packages.core.models import AuditEvent, FinancialOperation, Mandate, ReconciliationReport, Transaction
+from packages.core.state_machine import FinancialOperationStateMachine
 from packages.razorpay.client import RazorpayClient
 from packages.shared.database import get_session_factory
 from packages.shared.logging import get_logger
@@ -35,6 +36,7 @@ async def run_gateway_reconciliation(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     session: AsyncSession | None = None,
     lookback_minutes: int = 1440,  # 24 hours
+    razorpay_client: RazorpayClient | None = None,
 ) -> ReconciliationResult:
     """
     Read-Only Gateway Reconciliation Engine:
@@ -45,7 +47,7 @@ async def run_gateway_reconciliation(
     3. Amount Mismatches: Gateway charged amount differs from recorded operation.
     Persists an immutable ReconciliationReport for auditability.
     """
-    razorpay = RazorpayClient()
+    razorpay = razorpay_client or RazorpayClient()
     result = ReconciliationResult()
     cutoff = datetime.now(UTC) - timedelta(minutes=lookback_minutes)
 
@@ -94,6 +96,52 @@ async def _perform_reconciliation_on_session(
                 }
                 result.discrepancies.append(disc)
                 logger.warning("reconciliation_discrepancy_detected", **disc)
+
+                # Active Self-Healing State Convergence: Commit spend and mark SUCCEEDED
+                if FinancialOperationStateMachine.can_transition(op.status, OperationStatus.SUCCEEDED):
+                    op.status = OperationStatus.SUCCEEDED
+                    tx.status = TransactionStatus.CAPTURED
+
+                    mandate = await db.get(Mandate, op.mandate_id)
+                    if mandate:
+                        if mandate.reserved_spend >= op.amount:
+                            await db.execute(
+                                update(Mandate)
+                                .where(Mandate.id == mandate.id)
+                                .values(
+                                    reserved_spend=Mandate.reserved_spend - op.amount,
+                                    current_aggregate_spend=Mandate.current_aggregate_spend + op.amount,
+                                    version=Mandate.version + 1,
+                                )
+                            )
+                        else:
+                            await db.execute(
+                                update(Mandate)
+                                .where(Mandate.id == mandate.id)
+                                .values(
+                                    current_aggregate_spend=Mandate.current_aggregate_spend + op.amount,
+                                    version=Mandate.version + 1,
+                                )
+                            )
+
+                    audit = AuditEvent(
+                        event_id=f"aud_{uuid.uuid4().hex[:16]}",
+                        action=AuditAction.BUDGET_COMMITTED,
+                        actor_id="RECONCILIATION_WORKER",
+                        actor_type="SYSTEM",
+                        resource_id=op.mandate_id,
+                        resource_type="MANDATE",
+                        payload={
+                            "action": "reconciliation_self_healing_convergence",
+                            "order_id": tx.gateway_order_id,
+                            "operation_id": op.operation_id,
+                            "amount": op.amount,
+                        },
+                        new_state={"status": op.status.value},
+                    )
+                    db.add(audit)
+                    result.synced_count += 1
+                    logger.info("reconciliation_synced_missed_webhook", operation_id=op.operation_id)
 
             # Check for Amount mismatch
             if rzp_order.amount != op.amount:

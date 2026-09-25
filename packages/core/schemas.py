@@ -221,3 +221,11 @@ class AuditEventResponse(BaseModel):
     new_state: dict[str, Any] | None
     trace_id: str | None
     timestamp: datetime
+
+
+class LifecycleTraceResponse(BaseModel):
+    trace_id: str
+    operation: OperationResponse | None = None
+    transactions: list[TransactionResponse] = Field(default_factory=list)
+    audit_events: list[AuditEventResponse] = Field(default_factory=list)
+    webhooks: list[WebhookEventResponse] = Field(default_factory=list)

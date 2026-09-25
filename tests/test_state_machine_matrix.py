@@ -5,7 +5,13 @@ from packages.core.state_machine import FinancialOperationStateMachine, InvalidS
 
 
 def test_state_machine_rejects_every_unauthorized_terminal_mutation() -> None:
-    for terminal in (OperationStatus.POLICY_REJECTED, OperationStatus.SUCCEEDED, OperationStatus.FAILED):
+    for terminal in (
+        OperationStatus.POLICY_REJECTED,
+        OperationStatus.SUCCEEDED,
+        OperationStatus.FAILED,
+        OperationStatus.CANCELLED,
+        OperationStatus.EXPIRED,
+    ):
         for target in OperationStatus:
             if target != terminal:
                 assert not FinancialOperationStateMachine.can_transition(terminal, target)

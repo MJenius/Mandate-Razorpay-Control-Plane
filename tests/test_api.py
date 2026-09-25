@@ -89,3 +89,16 @@ async def test_cors_options_preflight_disallowed_origin(async_client: AsyncClien
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
 
+
+@pytest.mark.asyncio
+async def test_lifecycle_trace_retrieval(async_client: AsyncClient) -> None:
+    """Verify single-query trace retrieval endpoint returns structured lineage."""
+    trace_id = "tr_test_trace_123"
+    res = await async_client.get(f"/api/v1/audit/traces/{trace_id}")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["trace_id"] == trace_id
+    assert "transactions" in data
+    assert "audit_events" in data
+    assert "webhooks" in data
+
