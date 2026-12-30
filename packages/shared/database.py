@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -9,9 +10,6 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-
-import ssl
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from packages.shared.config import get_settings
 
@@ -23,7 +21,7 @@ def normalize_async_database_url(url_str: str) -> tuple[str, dict[str, Any]]:
     """
     Normalizes database URLs provided by cloud hosts (Render, Heroku, Supabase, Neon)
     for SQLAlchemy AsyncEngine with asyncpg driver.
-    
+
     1. Replaces 'postgres://' or 'postgresql://' with 'postgresql+asyncpg://'.
     2. Strips 'sslmode' query parameter (which asyncpg rejects as an unrecognized argument)
        and translates it into connect_args={'ssl': ssl_context or bool}.

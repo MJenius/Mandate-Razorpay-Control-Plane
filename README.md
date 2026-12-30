@@ -3,7 +3,7 @@
 > **Financial authorization and control plane for AI agents operating through Razorpay APIs & MCP.**
 
 [![CI/CD](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![Tests](https://img.shields.io/badge/tests-69%20passed%20%7C%201%20skipped-success.svg)]()
+[![Tests](https://img.shields.io/badge/tests-count%20varies%20by%20environment-blue.svg)]()
 [![Evidence Suite](https://img.shields.io/badge/evidence%20claims-8%2F8%20verified-brightgreen.svg)]()
 [![Adversarial Evaluation](https://img.shields.io/badge/1%2C144%20hostile%20scenarios-100%25%20blocked-blue.svg)]()
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)]()
@@ -380,10 +380,7 @@ This reduces the number of financial capabilities exposed to each agent before p
 
 Current backend verification:
 
-```text
-61 passed
-1 skipped
-```
+The suite result depends on enabled integration checks. The hermetic tests exercise the Redis-unavailable fallback and do not invoke real Razorpay. CI provides disposable PostgreSQL and Redis services for the concurrent-budget and weighted Redis rate-limit integration tests. To run the PostgreSQL check locally, set `MANDATE_TEST_POSTGRES_URL` to a dedicated disposable database named `mandate_ci_test`; the real Redis check is enabled only when `MANDATE_TEST_REDIS_URL` points to a disposable Redis database (CI uses logical DB 15). The live Razorpay sandbox checks require real test credentials and explicit `RUN_RAZORPAY_TESTMODE=1`.
 
 The verification stack covers:
 

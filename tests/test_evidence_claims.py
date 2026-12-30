@@ -116,17 +116,17 @@ async def test_claim_1_no_unauthorized_gateway_calls(async_client: AsyncClient) 
 # CLAIM 2: Concurrent budgets cannot overspend (Concurrency Test)
 # ==============================================================================
 @pytest.mark.asyncio
-async def test_claim_2_concurrent_budgets_cannot_overspend() -> None:
+async def test_claim_2_concurrent_budgets_cannot_overspend(postgres_session_factory) -> None:
     """
     CLAIM 2 EVIDENCE:
-    High-Concurrency Atomic Budget Reservation:
+    High-Concurrency Atomic Budget Reservation (independent PostgreSQL sessions):
     Spawns 20 concurrent tasks competing for a ₹10,000 budget with ₹1,000 operations.
     Exactly 10 must succeed and 10 must be rejected.
     Total reserved spend must equal EXACTLY ₹10,000 with 0 paise overspend.
     """
     from apps.api.routes.operations import request_financial_operation
 
-    async with TestingSessionLocal() as session:
+    async with postgres_session_factory() as session:
         principal = Principal(
             name="Concurrency Corp", email="concurr@mandate.dev", role=PrincipalRole.ADMIN
         )
@@ -155,7 +155,7 @@ async def test_claim_2_concurrent_budgets_cannot_overspend() -> None:
         agent_id, mandate_id = agent.id, mandate.id
 
     async def _attempt_op(idx: int) -> str:
-        async with TestingSessionLocal() as db:
+        async with postgres_session_factory() as db:
             op_req = OperationCreate(
                 idempotency_key=f"idemp_race_{idx}_{uuid.uuid4().hex[:6]}",
                 agent_id=agent_id,
@@ -180,7 +180,7 @@ async def test_claim_2_concurrent_budgets_cannot_overspend() -> None:
     assert rejected_count == 10
 
     # Verify final budget state: reserved_spend is EXACTLY ₹10,000
-    async with TestingSessionLocal() as session:
+    async with postgres_session_factory() as session:
         refreshed_m = await session.get(Mandate, mandate_id)
         assert refreshed_m is not None
         assert refreshed_m.reserved_spend == 1000000  # 10 * ₹1,000 = ₹10,000

@@ -59,7 +59,20 @@ class RedisRateLimiter:
         """
         limit = custom_limit or self.default_rate_limit
         window = custom_window_seconds or self.default_window_seconds
+        if not isinstance(cost, int) or isinstance(cost, bool) or cost < 1:
+            raise ValueError("cost must be a positive integer")
         now = time.time()
+        if cost > limit:
+            return RateLimitResult(
+                allowed=False,
+                limit=limit,
+                remaining=0,
+                reset_epoch_seconds=int(now + window),
+                retry_after_seconds=float(window),
+                agent_id=agent_id,
+                tier=tier,
+                rejection_reason=f"Request cost exceeds the rate limit ({cost}/{limit}).",
+            )
         clear_before = now - window
         key = self._get_key(agent_id, tier)
 
@@ -71,8 +84,9 @@ class RedisRateLimiter:
             # Count remaining items in current window
             pipe.zcard(key)
             # Add current timestamp
-            member_id = f"{now}:{cost}:{time.perf_counter_ns()}"
-            pipe.zadd(key, {member_id: now})
+            member_prefix = f"{now}:{cost}:{time.perf_counter_ns()}"
+            member_ids = [f"{member_prefix}:{index}" for index in range(cost)]
+            pipe.zadd(key, {member_id: now for member_id in member_ids})
             # Set TTL to ensure keys expire
             pipe.expire(key, window + 10)
 
@@ -81,7 +95,7 @@ class RedisRateLimiter:
 
             if current_count + cost > limit:
                 # Revert adding current if exceeding limit
-                await redis.zrem(key, member_id)
+                await redis.zrem(key, *member_ids)
                 oldest_entries = await redis.zrange(key, 0, 0, withscores=True)
                 reset_time = int(oldest_entries[0][1] + window) if oldest_entries else int(now + window)
                 retry_after = max(0.1, round(reset_time - now, 2))

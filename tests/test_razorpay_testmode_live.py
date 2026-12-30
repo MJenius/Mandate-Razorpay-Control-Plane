@@ -2,7 +2,7 @@
 
 CONDITIONAL / OPTIONAL:
 This suite only runs when real Razorpay test-mode credentials (RAZORPAY_KEY_ID starting with 'rzp_test_')
-and RAZORPAY_KEY_SECRET are provided in the environment.
+and RAZORPAY_KEY_SECRET are provided, with RUN_RAZORPAY_TESTMODE=1 explicitly set.
 If credentials are absent or default dummy keys, this test is skipped cleanly without failing local test runs or CI.
 """
 
@@ -19,16 +19,19 @@ from packages.shared.config import get_settings
 settings = get_settings()
 
 has_live_credentials = bool(
-    settings.RAZORPAY_KEY_ID
+    os.environ.get("RUN_RAZORPAY_TESTMODE") == "1"
+    and settings.RAZORPAY_KEY_ID
     and settings.RAZORPAY_KEY_SECRET
     and settings.RAZORPAY_KEY_ID.startswith("rzp_test_")
     and "mock" not in settings.RAZORPAY_KEY_ID
     and "dummy" not in settings.RAZORPAY_KEY_ID
+    and "placeholder" not in settings.RAZORPAY_KEY_ID
+    and "sample" not in settings.RAZORPAY_KEY_SECRET
 )
 
 pytestmark = pytest.mark.skipif(
     not has_live_credentials,
-    reason="Razorpay test-mode credentials (rzp_test_...) not configured in environment. Skipping live test-mode suite.",
+    reason="Live sandbox is opt-in: set RUN_RAZORPAY_TESTMODE=1 and real test-mode credentials.",
 )
 
 
